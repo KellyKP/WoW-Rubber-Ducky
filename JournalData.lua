@@ -68,6 +68,62 @@ Data.FISH = {
 
 -- Everything else that comes up on the line: [itemID] = { group, zones by how often }
 -- (from Wowhead's Forever fishing loot, Nov 2026)
+-- Fish weights, in pounds: our own ranges, sized by how big each fish should
+-- feel for its level. A catch rolls between them, skewed low (see Journal.Weigh).
+Data.WEIGHTS = {
+    [6291] = { 0.2, 1.5 }, -- Raw Brilliant Smallfish
+    [6303] = { 0.5, 2.5 }, -- Raw Slitherskin Mackerel
+    [6289] = { 0.8, 3.5 }, -- Raw Longjaw Mud Snapper
+    [6317] = { 1, 4 }, -- Raw Loch Frenzy
+    [6361] = { 2, 9 }, -- Raw Rainbow Fin Albacore
+    [21071] = { 1, 5 }, -- Raw Sagefish
+    [6308] = { 2, 10 }, -- Raw Bristle Whisker Catfish
+    [6522] = { 1, 6 }, -- Deviate Fish
+    [6299] = { 0.5, 3 }, -- Sickly Looking Fish
+    [12238] = { 3, 14 }, -- Darkshore Grouper
+    [6358] = { 1, 5 }, -- Oily Blackmouth
+    [6359] = { 2, 8 }, -- Firefin Snapper
+    [6362] = { 3, 14 }, -- Raw Rockscale Cod
+    [8365] = { 2, 9 }, -- Raw Mithril Head Trout
+    [21153] = { 2, 8 }, -- Raw Greater Sagefish
+    [4603] = { 4, 18 }, -- Raw Spotted Yellowtail
+    [13422] = { 6, 26 }, -- Stonescale Eel
+    [13754] = { 5, 22 }, -- Raw Glossy Mightfish
+    [13755] = { 3, 15 }, -- Raw Winter Squid
+    [13757] = { 4, 20 }, -- Lightning Eel
+    [13758] = { 3, 12 }, -- Raw Redgill
+    [13759] = { 4, 16 }, -- Raw Nightfin Snapper
+    [13760] = { 5, 20 }, -- Raw Sunscale Salmon
+    [13888] = { 2, 9 }, -- Darkclaw Lobster
+    [13889] = { 6, 24 }, -- Raw Whitescale Salmon
+    [13893] = { 15, 45 }, -- Large Raw Mightfish
+    [13890] = { 8, 30 }, -- Raw Plated Armorfish
+    [251524] = { 0.5, 4 }, -- Whimsyfin
+    [16967] = { 20, 60 }, -- Feralas Ahi
+    [16968] = { 15, 45 }, -- Sar'theris Striker
+    [16969] = { 25, 70 }, -- Savage Coast Blue Sailfin
+    [16970] = { 18, 55 }, -- Misty Reed Mahi Mahi
+    [19803] = { 4, 15 }, -- Brownell's Blue Striped Racer
+    [19805] = { 3, 12 }, -- Keefer's Angelfish
+    [19806] = { 4, 16 }, -- Dezian Queenfish
+    [19807] = { 1, 6 }, -- Speckled Tastyfish
+    [19808] = { 5, 20 }, -- Rockhide Strongfish
+    [13756] = { 3, 14 }, -- Raw Summer Bass
+    [6643] = { 1, 3 }, -- Bloated Brilliant Smallfish
+    [6645] = { 2, 6 }, -- Bloated Mud Snapper
+    [6647] = { 4, 14 }, -- Bloated Bristle Whisker Catfish
+    [8366] = { 4, 14 }, -- Bloated Mithril Head Trout
+    [13881] = { 5, 18 }, -- Bloated Redgill
+    [13891] = { 9, 30 }, -- Bloated Whitescale Salmon
+    [21162] = { 3, 9 }, -- Bloated Oily Blackmouth
+    [21164] = { 6, 20 }, -- Bloated Rockscale Cod
+    [21243] = { 8, 30 }, -- Bloated Glossy Mightfish
+    [6360] = { 3, 12 }, -- Steelscale Crushfish
+    [1467] = { 0.3, 2 }, -- Spotted Sunfish
+    [6458] = { 1, 5 }, -- Oil Covered Fish
+    [19975] = { 2, 9 }, -- Zulian Mudskunk
+}
+
 Data.FINDS = {
     [20708] = { "treasure", zones = { "The Barrens", "Darkshore", "Silverpine Forest", "Westfall", "Loch Modan", "Redridge Mountains" } }, -- Tightly Sealed Trunk
     [21150] = { "treasure", zones = { "Stranglethorn Vale", "Alterac Mountains", "Dustwallow Marsh", "Desolace", "The Barrens", "Riverglades" } }, -- Iron Bound Trunk
@@ -551,6 +607,19 @@ Data.DUCKY_GENERAL = {
     "Reel-y nice work!",
     "Another one for the collection!",
     "I knew you had it in you!",
+}
+-- on a fish's page, about your biggest one (%s is its weight, "6.4 lb")
+Data.DUCKY_WHOPPER = {
+    "%s! The scales let out a squeak.",
+    "A %s whopper! Tell everyone. Twice.",
+    "%s? That's not a fish, that's a boat anchor!",
+    "%s of pure bragging rights!",
+}
+-- caught plenty, and every one of them small
+Data.DUCKY_TIDDLER = {
+    "Your biggest is %s. They're cute, though! Keep at it.",
+    "%s at best. The big ones are just shy.",
+    "Tiddlers all round! %s is your best so far.",
 }
 -- for "???" fish
 Data.DUCKY_MYSTERY = {

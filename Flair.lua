@@ -37,7 +37,7 @@ Flair.REWARD = {
     rainbow = E, hoarder = H, rum = M, locks = M, bloated = M,
     roll1 = E, roll2 = M, roll3 = H, lucky1 = M, lucky2 = H, patience = M, bounce = M,
     marathon1 = E, marathon2 = M, marathon3 = H, haul1 = E, haul2 = M, haul3 = H, jackpot = M, steady = M,
-    litter = E, wrong = E, fishstory = M, bottle = M, diary = E,
+    litter = E, wrong = E, fishstory = M, bottle = M, diary = E, whopper = E, bigone = M,
     casts1 = E, casts2 = M, casts3 = H, early = E, night = M,
 }
 

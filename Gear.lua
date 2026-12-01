@@ -75,6 +75,105 @@ local function FindPole()
 end
 Gear.FindPole = FindPole
 
+-------------------------------------------------------------------------------
+-- Fishing gear: when the pole goes on (however it got there), anything in your
+-- bags with a fishing bonus goes on too, the best one for each slot; when the
+-- pole comes off, what you had on goes back. Found by its tooltip ("+5 Fishing"),
+-- so it covers Forever's own pieces too. Out of combat only, like the pole.
+-------------------------------------------------------------------------------
+
+local LOC_SLOT = {
+    INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_BODY = 4, INVTYPE_CHEST = 5,
+    INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_WRIST = 9,
+    INVTYPE_HAND = 10, INVTYPE_FINGER = 11, INVTYPE_TRINKET = 13, INVTYPE_CLOAK = 15,
+}
+Gear.LOC_SLOT = LOC_SLOT
+
+-- the fishing bonus on a tooltip, or 0
+local function Bonus(data)
+    if not (data and data.lines) then return 0 end
+    for _, line in ipairs(data.lines) do
+        local t = (line.leftText or ""):lower()
+        if t:find("fishing") then
+            local n = tonumber(t:match("%+%s*(%d+)") or t:match("by (%d+)") or "")
+            if n and n > 0 then return n end
+        end
+    end
+    return 0
+end
+Gear.Bonus = Bonus
+
+local function WornBonus(slot)
+    local d = C_TooltipInfo and C_TooltipInfo.GetInventoryItem and ns.Safe(C_TooltipInfo.GetInventoryItem, "player", slot)
+    return Bonus(d)
+end
+
+-- the best fishing piece in your bags for each slot: [slot] = { id, bonus }
+function Gear.FishingGear()
+    local best = {}
+    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return best end
+    ns.Safe(function()
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                local id = C_Container.GetContainerItemID(bag, slot)
+                if id then
+                    local _, _, _, loc = C_Item.GetItemInfoInstant(id)
+                    local to = loc and LOC_SLOT[loc]
+                    if to then
+                        local b = Bonus(ns.Safe(C_TooltipInfo.GetBagItem, bag, slot))
+                        if b > 0 and (not best[to] or b > best[to].bonus) then best[to] = { id = id, bonus = b } end
+                    end
+                end
+            end
+        end
+    end)
+    return best
+end
+
+local outfitPending -- a change waiting for the fight to end: true (pole on), false (off)
+
+-- the pole's gone on (on = true) or come off (false): the fishing gear follows
+function Gear.Outfit(on)
+    if ns.db and ns.db.fishingGear == false then return end
+    if InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) then
+        outfitPending = on; return
+    end
+    outfitPending = nil
+    local equip = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+    local mine = Gear.Mine()
+    if on then
+        local was = mine.outfit or {} -- (still there from last time: keep what you had on then)
+        for slot, pick in pairs(Gear.FishingGear()) do
+            if WornBonus(slot) < pick.bonus then
+                local before = Equipped(slot) or false
+                if was[slot] then before = was[slot].before end
+                ns.Safe(equip, pick.id, slot)
+                was[slot] = { before = before, fishing = pick.id }
+            end
+        end
+        mine.outfit = next(was) and was or nil
+    else
+        local was = mine.outfit
+        mine.outfit = nil
+        if not was then return end
+        for slot, w in pairs(was) do
+            -- only if the fishing piece is still on (you may have changed it since)
+            if Equipped(slot) == w.fishing then
+                if w.before and InBags(w.before) then
+                    ns.Safe(equip, w.before, slot)
+                elseif w.before == false and PickupInventoryItem and PutItemInBackpack then
+                    -- it was empty: take the fishing piece off again
+                    ns.Safe(function()
+                        PickupInventoryItem(slot)
+                        if CursorHasItem and CursorHasItem() then PutItemInBackpack() end
+                        if CursorHasItem and CursorHasItem() and ClearCursor then ClearCursor() end
+                    end)
+                end
+            end
+        end
+    end
+end
+
 -- called once gear changes settle, so a half-done swap isn't recorded
 -- The swap splash follows what actually changed, not what was asked for, so a
 -- manual swap in between can't make it show the wrong one.
@@ -85,9 +184,13 @@ local function CheckSwapSplash()
     local mh = Equipped(MH)
     if not mh then return end
     local isPole = IsPole(mh)
-    if wasPole ~= nil and isPole ~= wasPole and GetTime() - swapAt < 3 and ns.Splash then
-        swapAt = 0
-        ns.Safe(ns.Splash.ShowSwap, ns.Splash, isPole and "pole" or "weapon")
+    if wasPole ~= nil and isPole ~= wasPole then
+        if GetTime() - swapAt < 3 and ns.Splash then
+            swapAt = 0
+            ns.Safe(ns.Splash.ShowSwap, ns.Splash, isPole and "pole" or "weapon")
+        end
+        -- the fishing gear follows the pole, however it went on or came off
+        C_Timer.After(0.2, function() Gear.Outfit(isPole) end)
     end
     wasPole = isPole
 end
@@ -235,6 +338,7 @@ events:SetScript("OnEvent", function(_, event, slot)
         end)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then Gear:Update() end
+        if outfitPending ~= nil and outfitPending == Gear.PoleEquipped() then Gear.Outfit(outfitPending) end
     else
         Gear:Update()
     end

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.26.0
+
+### New
+
+- Every fish you catch now has a weight, shown after its name on the catch splash. Most come in small, and now and then one's a whopper (about 1 in 20), worth 2 Shiny Fishbones. Beat your heaviest of a fish once you've caught 10 of it and that's a new record, worth 1 more.
+- Big moments get their own signs on the catch splash: What a Whopper!, That's a Chunky One!, A Real Heavyweight!, Now THAT's Big!, Monster Catch!, Heavy Catch! and Absolute Unit! for a whopper; New Record!, New Personal Best!, Record Broken!, Another Personal Best! and New Biggest of this Species! for a record; and New Heaviest Fish! for your heaviest catch ever.
+- Each fish's journal page shows your biggest one, with a medal: its weight and the day you landed it. Ducky has something to say about a whopper, and a gentle word if all you've caught are tiddlers.
+- Records has a Weights page: your three heaviest fish in gold, silver and bronze, how many whoppers you've landed, and the pounds you've landed today and in all.
+- Two new challenges in Just for fun: What a Whopper! (land a whopper) and The Big One (land a fish of 20 pounds or more).
+- Have clams, Bloated fish and the crates and trunks you fish up opened for you: one at a time, just after the loot window closes. Locked chests are left alone, and it waits while you're in a fight, mid-cast, at a vendor, bank, mailbox or the auction house, or short of bag space. It's off until you turn it on, under Your catch.
+- Fishing near other Rubber Ducky anglers? When one of you lands a whopper or breaks a record, the rest of you in that zone get a line in chat: "Aria Windfeather just landed a 22.1 lb Stonescale Eel. A new record!" Just a line, never a splash, and at most one a minute from anyone. It's on the Game & Social tab, under Fishing together, which also explains the Fishbone luck you get from fishing alongside each other.
+- Meet Percy, a pelican postman with a request board. Folk from around Azeroth pin up little fishing requests: Nat Pagle, Old Man Heming, Lil Timmy, the orphans, one very small murloc and more, with their faces on the board. Now and then someone from the other side writes in too. They don't trust you, but they trust Percy. They ask for a few of one fish, one over a certain weight, some from a particular lake, or some caught after dark. They're always fish you can catch now. Each one comes as a letter: read it, then accept, decline, or put it down to decide later. Decline one, or give up on one you've taken on, and another turns up a few minutes later. Once you've caught what they asked for, send it with Percy. He takes it round to show them (the fish stays in your bags) and comes back a minute or two later with a letter. Open the envelope to read their thanks and collect a few Shiny Fishbones. There are four on the board at a time, with no timers and no rush, and a new one arrives next time your pole's out. Open it from Percy's mailbox on your fishing log, from the tackle wheel, or with /ducky percy. Its settings are on the new Game & Social tab. Works with a controller.
+- Send Shiny Fishbones to a friend fishing near you, from the gift at the bottom of Percy's board. Both of you need your poles out. Up to 50 a day, and your friend gets a gift box with your note. Turn it off on the Game & Social tab, under Fishing together.
+- Pole swap now brings your fishing gear along. Anything in your bags with a fishing bonus, like the Lucky Fishing Hat, goes on with your pole, the best piece for each slot, and your own gear goes back on when you put the pole away. It works however the pole goes on, and you can turn it off on the Pole swap page.
+
+### Changed
+
+- The fishing skill beside each zone on the journal's Waters page is easier to read: a deeper red and orange, the zone line less faded, and a soft shadow under it.
+- On a fish's journal page, Caught also says when you last caught one, making room for your biggest.
+- Re-casting quickly to land your bobber in a fishing pool no longer shows a miss for each one. A cast you stop within half a second doesn't count as a miss.
+- The Social settings tab is now Game & Social: Percy's board, Ducky's Challenges and Mrrl's, your quarterboard and fishing alongside friends, all in one place.
+- On a controller, campfire kits and other camp gear from the tackle wheel are set down at your feet, since there's no mouse to place them with.
+- The tackle wheel's macro is called Tackle now. If it's already on your bars, it's renamed where it sits.
+- The tackle wheel's Fishing page has Percy's board where Professions was.
+
 ## 0.25.0
 
 ### New

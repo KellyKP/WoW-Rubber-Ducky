@@ -60,7 +60,6 @@ end
 local function Build()
     local UI = ns.UI
     local B = ns.Bobber
-    local count = #B.MARKERS
     -- yours from the start; Mrrl's shelf, cheapest first; earned from challenges
     local free, shelf, earned = {}, {}, {}
     for i, m in ipairs(B.MARKERS) do

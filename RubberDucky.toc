@@ -2,7 +2,7 @@
 ## Title: Rubber Ducky
 ## Notes: Your little fishing buddy.
 ## Author: Rubber Ducky
-## Version: 0.25.0
+## Version: 0.26.0
 ## Category: Professions
 ## Category-enUS: Professions
 ## X-License: MIT
@@ -27,6 +27,7 @@ Log.lua
 Rank.lua
 JournalData.lua
 Journal.lua
+Opener.lua
 Menu.lua
 UI.lua
 Pad.lua
@@ -39,5 +40,6 @@ Flair.lua
 Shop.lua
 Social.lua
 Tackle.lua
+Percy.lua
 Changelog.lua
 Share.lua

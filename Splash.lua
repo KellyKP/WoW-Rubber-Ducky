@@ -12,6 +12,22 @@ Splash.BANNERS = {
 }
 -- only ever for a catch with treasure in it (a crate, chest or trunk)
 Splash.TREASURE = "treasure"
+-- a catch's big moment takes over the sign (Journal:Moment), in Splash\Weight
+Splash.MOMENTS = {
+    whopper = { "whopper", "chunky", "heavyweight", "thatsbig", "monster", "heavycatch", "absoluteunit" },
+    record = { "newrecord", "personalbest", "recordbroken", "anotherbest", "biggestspecies" },
+    heaviest = { "heaviest" },
+}
+local lastMoment = {}
+-- a sign for a moment: never the same one twice running
+function Splash.MomentSign(moment)
+    local list = Splash.MOMENTS[moment]
+    if not list then return nil end
+    local i = math.random(#list)
+    if #list > 1 and list[i] == lastMoment[moment] then i = i % #list + 1 end
+    lastMoment[moment] = list[i]
+    return list[i]
+end
 local MAX_ROWS = 5
 local ROW_H = 38
 local ROW_TOP = 262 -- just under the banner art
@@ -190,8 +206,14 @@ function Splash:Show(items)
             count = bones, bones = true }
         items = copy
     end
-    banner:SetTexture(ns.SplashArt("Catch", Splash.HasTreasure(items) and Splash.TREASURE
-        or Splash.BANNERS[PickBanner()][1]))
+    -- a whopper, a new record or your heaviest catch ever has its own signs
+    local moment = ns.Journal and ns.Journal.Moment and ns.Journal:Moment()
+    if moment then
+        banner:SetTexture(ns.SplashArt("Weight", Splash.MomentSign(moment)))
+    else
+        banner:SetTexture(ns.SplashArt("Catch", Splash.HasTreasure(items) and Splash.TREASURE
+            or Splash.BANNERS[PickBanner()][1]))
+    end
 
     local shown = math.min(#items, MAX_ROWS)
     if #items > MAX_ROWS then shown = MAX_ROWS - 1 end
@@ -210,6 +232,9 @@ function Splash:Show(items)
             if r.newTag:IsShown() and ns.Glint then ns.Glint(r.newTag, 4, 1.5) end
             local name = it.name or "?"
             if it.count and it.count > 1 then name = name .. " |cffffffffx" .. it.count .. "|r" end
+            -- a fish's weight, after its name ("Raw Redgill  6.4 lb")
+            local wt = not it.bones and ns.Journal and ns.Journal.Weight and ns.Journal:Weight(it.id)
+            if wt then name = name .. "  |cffe8cf8a" .. ns.Journal.Pounds(wt.w) .. "|r" end
             r.text:SetText(name)
             -- rarity in the band, white text
             local q = it.quality

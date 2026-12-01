@@ -8,3 +8,4 @@ ignore:
   - docs
   - tests
   - Brainstorming
+  - art_src

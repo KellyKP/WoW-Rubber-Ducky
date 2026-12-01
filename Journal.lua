@@ -39,7 +39,7 @@ local LEFT_X = { 118, 488 }
 local GRID_TOP, GRID_BOTTOM, CELL = 316, 808, 92
 local COMPLETE = { 303, 560, 400 } -- centre x, y and width of the COMPLETE! stamp
 local PAGER_Y = 832
-local FIELD_Y = { 255, 292, 329, 365 }
+local FIELD_Y = { 255, 292, 329, 365 } -- on the page's four ruled lines
 local BOX = { 552, 715, 445, 635 }       -- spots / what bites here
 local BOX_BAR = 20                        -- the scroll bar's column down the box's right edge
 local ScrollBox, BoxTip -- the right-page box: defined further down, used by the window built above them
@@ -55,6 +55,7 @@ local win, ui, mapClip, canvas
 local mode = "catches"
 local sel = {}          -- selected thing per bookmark
 local pageOf = { finds = 1, catches = 1, waters = 1, records = 1 }
+Journal.pageOf = pageOf -- (for tests: page turns are animated)
 local Ink
 
 -------------------------------------------------------------------------------
@@ -186,12 +187,63 @@ local function NoteCatch(treasure, rare, rareFish)
 end
 Journal.Stats = Stats
 
+-------------------------------------------------------------------------------
+-- Weights: Rubber Ducky's own (the game doesn't weigh fish). Each fish rolls
+-- between its limits in Data.WEIGHTS, skewed low so big ones stay special. The
+-- top of the range (about 1 catch in 20) is a whopper.
+-------------------------------------------------------------------------------
+Journal.WHOPPER = 0.95   -- the roll (0-1) a whopper starts at
+Journal.RECORD_AFTER = 10 -- a new record pays a Fishbone once you've caught this many
+Journal.PAY = { whopper = 2, record = 1 }
+local weighed = { cast = nil } -- this cast's weights, by item: { w, whopper, record }
+-- the weights' own dice, so nothing else's luck (or a test's) tips the scales
+local random = math.random
+Journal.Rand = function() return random() end
+
+-- a weight for one fish: pounds (one decimal) and whether it's a whopper
+function Journal.Weigh(id, roll)
+    local lim = Data.WEIGHTS and Data.WEIGHTS[id]
+    if not lim then return nil end
+    local r = roll or Journal.Rand()
+    local w = lim[1] + (lim[2] - lim[1]) * r * r
+    return math.floor(w * 10 + 0.5) / 10, r >= Journal.WHOPPER
+end
+
+-- what this cast's fish weighed: { w = pounds, whopper = bool, record = bool }
+function Journal:Weight(id)
+    if weighed.cast ~= (ns.castStart or 0) then return nil end
+    return weighed[id]
+end
+
+-- this cast's big moment, if it had one: "heaviest" (your heaviest catch
+-- ever), "record" (a new best for that fish, once you've caught a few) or "whopper"
+function Journal:Moment()
+    if weighed.cast ~= (ns.castStart or 0) then return nil end
+    local best
+    local RANK = { heaviest = 3, record = 2, whopper = 1 }
+    for id, w in pairs(weighed) do
+        if id ~= "cast" then
+            local m = w.heaviest and "heaviest" or w.counts and "record" or w.whopper and "whopper" or nil
+            if m and (not best or RANK[m] > RANK[best]) then best = m end
+        end
+    end
+    return best
+end
+
+-- "6.4 lb"
+function Journal.Pounds(w)
+    if not w then return "" end
+    return (w >= 100 and "%d lb" or "%.1f lb"):format(w)
+end
+
 function Journal:Record(items)
     local cast = ns.castStart or GetTime()
     if lastCast == cast then return {} end
     lastCast = cast
     local j, fresh = DB(), {}
     local treasure, any, rare, rareFish, best = false, false, false, false, nil
+    local bonus = 0 -- Fishbones for a whopper or a new record
+    weighed = { cast = cast }
     local zone, sub, mapID, x, y = Where()
     local key = zone .. " / " .. (sub or "")
     local spot = j.spots[key]
@@ -223,6 +275,39 @@ function Journal:Record(items)
             any = true
             local kind = Journal.Kind(e, it.id)
             if kind == "treasure" then treasure = true end
+            if kind == "fish" then
+                -- weigh it (more than one in a catch: the heaviest counts)
+                local w, whopper
+                for _ = 1, n do
+                    local w1, wh1 = Journal.Weigh(it.id)
+                    if w1 and (not w or w1 > w) then w, whopper = w1, wh1 end
+                end
+                if w then
+                    local st = Stats()
+                    local before = e.best and e.best.w
+                    local record = before and w > before or false
+                    -- your heaviest catch ever, of anything (not counting your very first few)
+                    local heaviest = st.heaviest and w > st.heaviest.w and (st.catches or 0) >= Journal.RECORD_AFTER or false
+                    if not before or w > before then e.best = { w = w, spot = key, t = now } end
+                    e.pounds = (e.pounds or 0) + w
+                    st.pounds = (st.pounds or 0) + w
+                    local day = date("%Y%m%d")
+                    if st.poundsDay ~= day then st.poundsDay, st.poundsToday = day, 0 end
+                    st.poundsToday = (st.poundsToday or 0) + w
+                    if not st.heaviest or w > st.heaviest.w then st.heaviest = { id = it.id, w = w, spot = key, t = now } end
+                    if whopper then st.whoppers = (st.whoppers or 0) + 1 end
+                    weighed[it.id] = { w = w, whopper = whopper, record = record, heaviest = heaviest }
+                    if whopper then bonus = bonus + Journal.PAY.whopper end
+                    -- (a record only counts once you've caught a few: your first
+                    -- handful of each fish would all be records)
+                    local counts = record and (e.count - n) >= Journal.RECORD_AFTER
+                    weighed[it.id].counts = counts
+                    if counts then bonus = bonus + Journal.PAY.record end
+                    if (whopper or counts) and ns.Social and ns.Social.CatchNews then
+                        ns.Safe(ns.Social.CatchNews, it.id, w, whopper, counts)
+                    end
+                end
+            end
             local q = it.quality or e.quality or 1
             if not best or q > best then best = q end
             if (it.quality or e.quality or 1) >= 3 then
@@ -235,12 +320,22 @@ function Journal:Record(items)
         NoteCatch(treasure, rare, rareFish)
         -- now and then, a Shiny Fishbone comes up with the catch
         if ns.Flair then ns.Safe(ns.Flair.Catch, best, treasure) end
+        -- and a whopper or a new record pays a little on top
+        if bonus > 0 and ns.Flair then
+            ns.Safe(ns.Flair.Add, bonus)
+            ns.Safe(ns.Flair.LootLine, bonus)
+            local l = ns.Flair.last
+            if l and l.cast == ns.castStart then l.n = (l.n or 0) + bonus
+            else ns.Flair.last = { cast = ns.castStart, n = bonus } end
+        end
         -- how many different days you've fished here
         local day = date("%Y%m%d")
         if spot.lastDay ~= day then spot.lastDay, spot.days = day, (spot.days or 0) + 1 end
     end
     spot.last = now
     AddPin(spot.pins, x, y)
+    -- Percy's board: does any of it count for a request?
+    if any and ns.Percy and ns.db and ns.db.percy ~= false then ns.Safe(ns.Percy.Catch, items, weighed, zone) end
     if win and win:IsShown() then Journal:Refresh() end
     Check()
     return fresh
@@ -334,8 +429,9 @@ local function SkillText(z)
     if not (z and z[3]) then return "" end
     local text = ("Fishing %d-%d"):format(z[3], z[4])
     local mine = Journal.FishingSkill()
-    if mine and mine < z[3] then return " · |cffd04030" .. text .. "|r"
-    elseif mine and mine < z[4] then return " · |cffd08a20" .. text .. "|r" end
+    -- deep enough to read on the parchment
+    if mine and mine < z[3] then return " · |cffb0200f" .. text .. "|r"
+    elseif mine and mine < z[4] then return " · |cff9e4800" .. text .. "|r" end
     return " · " .. text
 end
 Journal.SkillText = SkillText
@@ -588,6 +684,7 @@ local function DrawMap(mapID, pins)
 end
 
 local fields, boxLines, tiles, lines = {}, {}, {}, {}
+Journal.fields = fields -- (for tests)
 local ShowZone -- set further down
 local box = { offset = 0, cursor = 1 }
 local focus = "left" -- which page the controller is on; the View button swaps
@@ -779,7 +876,6 @@ local function Build()
         if badges then return badges end
         local B = ns.Pad.Badge
         local spots = function() return (mode == "catches" or mode == "finds") and focus == "left" end
-        local writing = function() return win.notes and win.notes:HasFocus() end
         badges = {
             B(win.ribbons[1], "PADLSHOULDER", "LEFT", -20, 14, 30),
             B(win.ribbons[#win.ribbons], "PADRSHOULDER", "RIGHT", 20, 14, 30),
@@ -901,6 +997,7 @@ local function Build()
     for i, y in ipairs(FIELD_Y) do
         local f = {}
         f.icon = Icon(FIELD_ICONS[i], 30)
+        f.art = FIELD_ICONS[i]
         f.icon:SetPoint("CENTER", ui, "TOPLEFT", P(578, y))
         f.label = Text(16, "LEFT")
         f.label:SetPoint("LEFT", ui, "TOPLEFT", P(600, y))
@@ -1088,6 +1185,7 @@ local function Fields(rows)
         local r = rows[i]
         f.icon:SetShown(r ~= nil)
         f.label:SetText(r and r[1] or "")
+        f.icon:SetTexture(Art(r and r.icon or f.art))
         Ink.SetFont(f.value, 16)
         f.value:SetText(r and r[2] or "")
         if r and r[3] then f.value:SetTextColor(r[3][1], r[3][2], r[3][3]) end
@@ -1301,8 +1399,15 @@ local function ShowItem(id, mystery, zone)
     win.rightTitle:SetText(ns.FishName(e.name))
     win.rightTitle:SetTextColor(q[1], q[2], q[3])
     local qname = _G["ITEM_QUALITY" .. (e.quality or 1) .. "_DESC"] or "?"
-    Fields({ { "Rarity:", qname, q }, { "Caught:", tostring(CountOf(e)) },
-        { "First caught:", Date(e.first) }, { "Last caught:", Date(e.last) } })
+    local rows = { { "Rarity:", qname, q }, { "Caught:", tostring(CountOf(e)) },
+        { "First caught:", Date(e.first) }, { "Last caught:", Date(e.last) } }
+    -- a fish with a weight: the last line is your biggest, with the medal (and
+    -- when you last caught one moves up beside the count)
+    if e.best then
+        rows[2][2] = CountOf(e) .. " · last " .. date("%b %d", e.last)
+        rows[4] = { "Biggest:", Journal.Pounds(e.best.w) .. " · " .. date("%b %d", e.best.t), icon = "medal" }
+    end
+    Fields(rows)
     local fresh = not e.seen
     if fresh then win.newStamp:Show(); e.seen = true end
     if (e.quality or 0) >= 1 and e.quality <= 7 then
@@ -1327,7 +1432,16 @@ local function ShowItem(id, mystery, zone)
     -- Ducky's word on this fish, for the zone you're looking at it in
     local kind = Journal.Kind(e, id)
     local general = kind == "treasure" and Data.DUCKY_TREASURE or kind == "junk" and Data.DUCKY_JUNK or Data.DUCKY_GENERAL
-    SetDuck(Data.Pun(id, zone or ZoneName(e)) or Data.Pick(general, id))
+    -- about your biggest one: a whopper, or plenty caught and every one small
+    local lim = e.best and Data.WEIGHTS and Data.WEIGHTS[id]
+    local whopperAt = lim and lim[1] + (lim[2] - lim[1]) * Journal.WHOPPER * Journal.WHOPPER
+    if lim and e.best.w >= whopperAt then
+        SetDuck(Data.Pick(Data.DUCKY_WHOPPER, id):format(Journal.Pounds(e.best.w)))
+    elseif lim and CountOf(e) >= Journal.RECORD_AFTER and e.best.w < lim[1] + (lim[2] - lim[1]) * 0.25 then
+        SetDuck(Data.Pick(Data.DUCKY_TIDDLER, id):format(Journal.Pounds(e.best.w)))
+    else
+        SetDuck(Data.Pun(id, zone or ZoneName(e)) or Data.Pick(general, id))
+    end
     if fresh and win:IsShown() then WriteIn() end
 end
 
@@ -1627,7 +1741,7 @@ local function FindsPage()
 end
 
 local LINES_PER_PAGE = 18
-local function ListPage(entries, onDraw)
+local function ListPage(entries)
     local pages = math.max(1, math.ceil(#entries / LINES_PER_PAGE))
     local page = math.min(math.max(pageOf[mode], 1), pages)
     pageOf[mode] = page
@@ -1643,7 +1757,15 @@ local function ListPage(entries, onDraw)
             Ink.Fit(b.text, en.text, en.size or 15, (LEFT_X[2] - LEFT_X[1] - (en.indent or 0) - 50) * K)
             local c = en.color or Ink.INK
             b.text:SetTextColor(c[1], c[2], c[3])
-            b.text:SetAlpha(en.faded and 0.55 or 1)
+            -- zone headers: a little less faded, with a soft shadow so their
+            -- red and orange skill warnings stand off the parchment
+            b.text:SetAlpha(en.faded and (en.header and 0.8 or 0.55) or 1)
+            if en.header then
+                b.text:SetShadowColor(0.12, 0.06, 0.02, 0.55)
+                b.text:SetShadowOffset(1, -1)
+            else
+                b.text:SetShadowOffset(0, 0)
+            end
             b.right:SetText(en.right or "")
             local rc = en.rightColor or c
             b.right:SetTextColor(rc[1], rc[2], rc[3])
@@ -1700,12 +1822,12 @@ local function WatersPage()
             entries[#entries + 1] = { text = "???", right = lv and ("Lv %d-%d"):format(lv[1], lv[2]) or nil, faded = true,
                 selected = sel.watersZone == z.name, onClick = PickZone }
         elseif not z.spots then
-            entries[#entries + 1] = { text = ZoneLabel(z.name), size = 16, faded = true,
+            entries[#entries + 1] = { text = ZoneLabel(z.name), size = 16, faded = true, header = true,
                 selected = sel.watersZone == z.name, onClick = PickZone }
         else
             local first = z.spots[1].key
             -- the D-pad skips the heading (it would only jump back to the first spot)
-            entries[#entries + 1] = { text = ZoneLabel(z.name), size = 16, skipNav = true,
+            entries[#entries + 1] = { text = ZoneLabel(z.name), size = 16, skipNav = true, header = true,
                 onClick = function() sel.waters, sel.watersZone = first, nil; Journal:Refresh() end }
             for _, sp in ipairs(z.spots) do
                 entries[#entries + 1] = { text = SpotName(sp.s), right = tostring(sp.s.count), indent = 22, size = 14,
@@ -1827,6 +1949,26 @@ local function RecordsPage()
     Spot("Lucky spot", lucky, lucky and luckyN)
     Spot("Most visited", visited, visited and (j.spots[visited].days .. (j.spots[visited].days == 1 and " day" or " days")))
     Line("Longest session", Duration(st.longest))
+
+    -- weights: your three heaviest fish (gold, silver, bronze), whoppers, pounds
+    local heavy = {}
+    for id, e in pairs(j.items) do if e.best then heavy[#heavy + 1] = id end end
+    table.sort(heavy, function(a, b) return j.items[a].best.w > j.items[b].best.w end)
+    if heavy[1] then
+        Head("|T" .. Art("weight") .. ":18:18|t Weights")
+        for n, place in ipairs({ "gold", "silver", "bronze" }) do
+            local id = heavy[n]
+            if id then
+                local e = j.items[id]
+                Line("|T" .. Art("weight_" .. place) .. ":16:16|t " .. ns.FishName(e.name), Journal.Pounds(e.best.w),
+                    { color = Ink.RARITY[e.quality or 1], selected = sel.records == id,
+                      onClick = function() sel.records = id; Journal:Refresh() end })
+            end
+        end
+        Line("Whoppers", st.whoppers or 0)
+        Line("Pounds landed today", Journal.Pounds(st.poundsDay == date("%Y%m%d") and st.poundsToday or 0))
+        Line("Pounds landed in all", Journal.Pounds(st.pounds or 0))
+    end
 
     Head("Streaks")
     Line("Longest dry spell", st.dryBest or 0)

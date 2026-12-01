@@ -26,6 +26,7 @@ local THUMB = { 959, 335, 735, 60, 120 } -- x, top and bottom of its travel, w, 
 local BUFF = { 103, 803, 126, 118 } -- Log\buffbox, 128 square
 local BUFF_ICON = { 125, 821, 207, 900 } -- the icon fills it to the wood, rivets and all
 local TACKLE = { 872, 912, 74 } -- the tackle box by the duck: centre, size (opens the tackle wheel)
+local MAILBOX = { 919, 774, 115, 230 } -- Percy's mailbox, over the post on the right: left, top, w, h (Percy\mailbox, 128x256)
 local CATTAILS = { 138, 711, 70 } -- drawn over the last row (Log\cattails, 128 square)
 -- the challenge you're tracking: a progress bar on the wooden plank at the
 -- bottom, between its two fishbones. The gold-rimmed tube stays put; the blue
@@ -363,6 +364,7 @@ local function Build()
             end
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Track a challenge to show it here instead.", 0.5, 0.5, 0.5, true)
+            if ns.Percy then ns.Safe(ns.Percy.TipLines, GameTooltip) end
             GameTooltip:Show()
             return
         end
@@ -383,6 +385,7 @@ local function Build()
         end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click to see it in Ducky's Challenges.", 0.5, 0.5, 0.5)
+        if ns.Percy then ns.Safe(ns.Percy.TipLines, GameTooltip) end
         GameTooltip:Show()
     end)
     tb:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -428,6 +431,92 @@ local function Build()
     tbox:SetScript("OnLeave", function() GameTooltip:Hide() end)
     tbox:SetShown(ns.db.tackleOnLog ~= false)
     Log.tackleButton = tbox
+
+    -- Percy's mailbox, over the post on the right: opens his request board
+    local mbox = CreateFrame("Button", nil, win)
+    mbox:SetFrameLevel(win:GetFrameLevel() + 7)
+    mbox:SetSize(MAILBOX[3] * K, MAILBOX[4] * K)
+    mbox:SetPoint("TOPLEFT", win, "TOPLEFT", P(MAILBOX[1], MAILBOX[2]))
+    local mart = mbox:CreateTexture(nil, "ARTWORK")
+    mart:SetAllPoints()
+    mart:SetTexture(ns.MEDIA .. "Percy\\mailbox")
+    local mhl = mbox:CreateTexture(nil, "HIGHLIGHT")
+    mhl:SetAllPoints()
+    mhl:SetTexture(ns.MEDIA .. "Percy\\mailbox")
+    mhl:SetBlendMode("ADD")
+    mhl:SetAlpha(0.35)
+    mbox:SetScript("OnClick", function() if ns.Percy then ns.Percy:Toggle() end end)
+    mbox:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Percy's Request Board")
+        GameTooltip:AddLine("Little fishing requests from folk around Azeroth.", 1, 1, 1, true)
+        if ns.Percy then ns.Safe(ns.Percy.TipLines, GameTooltip) end
+        GameTooltip:Show()
+    end)
+    mbox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    mbox:SetShown(ns.db.percy ~= false and ns.db.percyOnLog ~= false)
+    Log.mailButton = mbox
+
+    -- a letter's back: a little envelope above the mailbox, giving a shake now and then
+    local note = CreateFrame("Button", nil, mbox)
+    note:SetSize(46, 46)
+    note:SetPoint("BOTTOM", mbox, "TOP", -6, -8)
+    note:SetFrameLevel(mbox:GetFrameLevel() + 2)
+    note.tex = note:CreateTexture(nil, "OVERLAY")
+    note.tex:SetAllPoints()
+    note.tex:SetTexture(ns.MEDIA .. "Percy\\env1")
+    note:SetScript("OnClick", function() if ns.Percy then ns.Percy:Show() end end)
+    note:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("A letter's back!")
+        GameTooltip:AddLine("Percy's brought you a reply. Click to read it.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    note:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    note:Hide()
+    Log.mailNote = note
+
+    -- Percy speaks up from his mailbox (when his board's closed): a speech bubble
+    -- by the mailbox (Percy\\speech: 256 x 156, its tail's tip at 12, 153)
+    local say = CreateFrame("Button", nil, mbox)
+    local SW = 220
+    local SH = 156 * SW / 256
+    say:SetSize(SW, SH)
+    say:SetFrameLevel(mbox:GetFrameLevel() + 6)
+    say:SetPoint("BOTTOMLEFT", mbox, "TOP", 22 - 12 * SW / 256, -26 - (SH - 153 * SW / 256))
+    local sbg = say:CreateTexture(nil, "BACKGROUND")
+    sbg:SetAllPoints(); sbg:SetTexture(ns.MEDIA .. "Percy\\speech"); sbg:SetTexCoord(0, 1, 0, 156 / 256)
+    local st = say:CreateFontString(nil, "OVERLAY")
+    if not st:SetFont(ns.MEDIA .. "Fonts\\PatrickHand-Regular.ttf", 14, "") then st:SetFontObject("GameFontNormal") end
+    st:SetTextColor(INK[1], INK[2], INK[3]); st:SetShadowOffset(0, 0)
+    st:SetPoint("TOPLEFT", 14 * SW / 256, -12 * SW / 256)
+    st:SetPoint("BOTTOMRIGHT", say, "TOPLEFT", 242 * SW / 256, -114 * SW / 256)
+    st:SetJustifyH("CENTER"); st:SetJustifyV("MIDDLE")
+    say.text = st
+    say:Hide()
+    say:SetScript("OnClick", function() say:Hide(); if ns.Percy then ns.Percy:Show() end end)
+    say:SetScript("OnUpdate", function(self, e)
+        self.left = (self.left or 0) - e
+        if self.left <= 0 then self:Hide()
+        elseif self.left < 0.4 then self:SetAlpha(self.left / 0.4) end
+    end)
+    Log.mailSay = say
+    local t, check = 0, 0
+    mbox:SetScript("OnUpdate", function(_, e)
+        t, check = t + e, check + e
+        if check >= 0.5 then
+            check = 0
+            note:SetShown(ns.Percy and ns.Percy.HasMail() or false)
+        end
+        if not note:IsShown() then return end
+        -- a shake every two seconds, a gentle bob in between
+        local c = t % 2
+        local r = c < 0.5 and math.sin(c * 40) * 0.3 * (1 - c / 0.5) or 0
+        pcall(note.tex.SetRotation, note.tex, r)
+        note.tex:ClearAllPoints()
+        note.tex:SetPoint("CENTER", 0, math.sin(t * 3) * 2)
+        note.tex:SetSize(46, 46)
+    end)
 
     scroll = CreateFrame("Frame", nil, win)
     scroll:SetFrameLevel(win:GetFrameLevel() + 6)
@@ -661,6 +750,17 @@ end
 function Log.Top() return top end
 
 -- your fishing skill: rank, cap, and what lures, gear and food add
+-- Percy says something from his mailbox; false when the mailbox isn't showing
+function Log.MailSay(text)
+    local say, box = Log.mailSay, Log.mailButton
+    if not (say and box and box:IsVisible()) then return false end
+    say.text:SetText(text)
+    say.left = math.max(4, #text * 0.08)
+    say:SetAlpha(1)
+    say:Show()
+    return true
+end
+
 function Log.Skill()
     if not (GetProfessions and GetProfessionInfo) then return nil end
     local _, _, _, fishing = ns.Safe(GetProfessions)

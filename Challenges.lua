@@ -153,6 +153,8 @@ local DEFS = {
     { "litter", "fun", "Somebody's Littering", "Fish up the same bit of junk 5 times.", 5, function(f) return f.litter end, true },
     { "wrong", "fun", "Wrong Neighbourhood", "Catch a fish somewhere it doesn't usually live.", 1, function(f) return f.wrong and 1 or 0 end, true },
     { "fishstory", "fun", "Fish Story", "Land a trophy fish of 50 pounds or more.", 1, function(f) return math.min(1, Have(TROPHIES)(f)) end },
+    { "whopper", "fun", "What a Whopper!", "Land a whopper: a fish at the very top of its size.", 1, function(f) return math.min(1, f.st.whoppers or 0) end },
+    { "bigone", "fun", "The Big One", "Land a fish of 20 pounds or more.", 1, function(f) return (f.st.heaviest and f.st.heaviest.w >= 20) and 1 or 0 end },
     { "bottle", "fun", "Message in a Bottle", "Fish up a Message in a Bottle.", 1, Have({ 6307 }), true },
     { "diary", "fun", "Dear Diary", "Fish up a page of somebody's diary.", 1, Have({ 6306 }), true },
     { "casts1", "fun", "Cast Away", "Cast 1,000 times.", 1000, function(f) return f.st.casts or 0 end },

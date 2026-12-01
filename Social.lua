@@ -212,7 +212,9 @@ Social.ME = ("%x%x"):format(math.random(0, 0xFFFFFF), math.floor((GetTime and Ge
 local function Encode()
     local m = Social.Mine()
     local function k(it) return it and it.key or "-" end
-    return table.concat({ "F" .. VERSION, k(m.bobber), k(m.board), k(m.charm), k(m.motto), MyMap(), Social.ME }, "|")
+    -- "g": you take gifts (older versions end at the map, then the tag)
+    local g = db().socialEnabled and db().gifts ~= false and "g" or "-"
+    return table.concat({ "F" .. VERSION, k(m.bobber), k(m.board), k(m.charm), k(m.motto), MyMap(), g, Social.ME }, "|")
 end
 Social.Encode = Encode
 
@@ -229,6 +231,43 @@ function Social:Announce()
         return
     end
     if Send(Encode()) then lastSent = Now() end
+end
+
+-------------------------------------------------------------------------------
+-- Catch news: a whopper or a new record is one line in chat for Rubber Ducky
+-- anglers fishing in the same zone ("Aria just landed a 22.1 lb Stonescale Eel.
+-- A new record!"). Never a splash on their screen; at most one a minute from
+-- anyone; one setting turns both telling and hearing off.
+-------------------------------------------------------------------------------
+local NEWS_EVERY = 60
+local heard = {} -- [who] = when we last showed their news
+Social.heard = heard
+
+local function News() return db().socialEnabled and db().catchNews end
+
+-- you landed something worth telling: item, pounds, whopper, record
+function Social.CatchNews(id, w, whopper, record)
+    if not active or not News() or not (whopper or record) then return end
+    Send(table.concat({ "W" .. VERSION, tostring(id), ("%.1f"):format(w), (whopper and "w" or "") .. (record and "r" or ""),
+        MyMap(), Social.ME }, "|"))
+end
+
+-- a gift of Fishbones to someone fishing near you (Percy does the rest)
+function Social.SendGift(to, n, note)
+    if not active or not to then return false end
+    local ok = Send(table.concat({ "G" .. VERSION, to, tostring(n), note or "", MyMap(), Social.ME }, "|"))
+    return ok and true or false
+end
+
+-- the line in chat for someone else's catch
+function Social.NewsLine(who, id, w, flags)
+    local name = C_Item and C_Item.GetItemNameByID and ns.Safe(C_Item.GetItemNameByID, id)
+    local fish = name and ("|cffffffff|Hitem:" .. id .. "|h[" .. name .. "]|h|r") or "fish"
+    local pounds = ns.Journal and ns.Journal.Pounds(w) or (w .. " lb")
+    local whopper, record = flags:find("w", 1, true), flags:find("r", 1, true)
+    local text = whopper and ("%s just landed a whopper: a %s %s"):format(who, pounds, fish)
+        or ("%s just landed a %s %s"):format(who, pounds, fish)
+    return "|cffe6cc80Rubber Ducky:|r " .. text .. (record and ". A new record!" or "!")
 end
 
 local function Short(name) return name and (name:gsub("%-.*$", "")) end
@@ -255,13 +294,29 @@ function Social.Receive(prefix, msg, channel, sender)
     if tag and tag == Social.ME then return end
     local kind = msg:sub(1, 1)
     if kind == "F" then
-        local _, bobber, board, charm, motto, map = strsplit("|", msg) -- (then our tag)
+        local _, bobber, board, charm, motto, map, g = strsplit("|", msg) -- (then our tag)
         local function v(x) return x ~= "-" and x or nil end
-        seen[who] = { bobber = v(bobber), board = v(board), charm = v(charm), motto = v(motto), map = map, at = Now() }
+        seen[who] = { bobber = v(bobber), board = v(board), charm = v(charm), motto = v(motto), map = map, at = Now(),
+            gifts = g == "g" }
         Social:Update()
     elseif kind == "X" then
         seen[who] = nil
         Social:Update()
+    elseif kind == "W" then
+        -- someone's whopper or record: a line in chat, if they're in your zone
+        local _, id, w, flags, map = strsplit("|", msg)
+        id, w = tonumber(id), tonumber(w)
+        if not (id and w) or not active or not News() or map ~= MyMap() then return end
+        if heard[who] and Now() - heard[who] < NEWS_EVERY then return end
+        heard[who] = Now()
+        local cf = DEFAULT_CHAT_FRAME
+        if cf and cf.AddMessage then cf:AddMessage(Social.NewsLine(who, id, w, flags or "")) end
+    elseif kind == "G" then
+        -- a gift, carried by Percy: only for you, from someone fishing here
+        local _, to, n, note, map = strsplit("|", msg)
+        if not (to and mine and to:lower() == mine:lower()) then return end
+        if not active or map ~= MyMap() or not seen[who] then return end
+        if ns.Percy then ns.Safe(ns.Percy.GiftIn, who, tonumber(n), note) end
     elseif kind == "Q" then
         -- someone just got their pole out: say yours, after a moment, so a
         -- crowd doesn't all answer at once
@@ -520,7 +575,7 @@ end
 function Social:Start()
     if active then return end
     if not db().socialEnabled then return end
-    if not (db().shareFlair or db().seeFlair) then return end
+    if not (db().shareFlair or db().seeFlair or db().catchNews or db().gifts) then return end
     active = true
     Join()
     -- say hello, and ask who else is fishing

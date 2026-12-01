@@ -17,7 +17,6 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local GOLD = { 1, 0.82, 0 }
 local PAD = 26 -- inside the cards' gold corners
 local LABEL_W = 180 -- label column for sliders and choices
 
@@ -44,6 +43,7 @@ UI.SOUNDS = {
     shopBought = "UI_IG_STORE_CONFIRM_PURCHASE_BUTTON", murloc = "MURLOC_AGGRO",
     -- the tackle wheel: a tackle box opening and shutting
     tackleOpen = "IG_BACKPACK_OPEN", tackleClose = "IG_BACKPACK_CLOSE",
+    letterOpen = "IG_QUEST_LIST_OPEN",
 }
 local KIT_IDS = {
     IG_MAINMENU_OPEN = 850, IG_MAINMENU_CLOSE = 851, IG_MAINMENU_OPTION = 852,
@@ -54,7 +54,7 @@ local KIT_IDS = {
     UI_IG_STORE_WINDOW_OPEN_BUTTON = 39512, UI_IG_STORE_WINDOW_CLOSE_BUTTON = 39513,
     UI_IG_STORE_PAGE_NAV_BUTTON = 39511, UI_IG_STORE_BUY_BUTTON = 39515,
     UI_IG_STORE_CONFIRM_PURCHASE_BUTTON = 39516, MURLOC_AGGRO = 416,
-    IG_BACKPACK_OPEN = 862, IG_BACKPACK_CLOSE = 863,
+    IG_BACKPACK_OPEN = 862, IG_BACKPACK_CLOSE = 863, IG_QUEST_LIST_OPEN = 875,
 }
 function UI.Sound(what)
     local name = UI.SOUNDS[what] or what
@@ -593,6 +593,47 @@ Page.__index = Page
 local SB_W = 24                -- the bar, arrows and all
 local SB_TRACK = 18            -- the glass track
 local SB_S = SB_TRACK / 71     -- art pixels -> bar
+
+-- an on/off switch: a little plate with a lit (or dark) gem and the word. Used in
+-- a page's header (the whole page's feature) and in a card's title row (that card's)
+function UI.Switch(parent, page, key, title, onToggle, small)
+    local sw = CreateFrame("CheckButton", nil, parent)
+    sw:SetSize(small and 84 or 96, small and 32 or 38)
+    sw.art = UI.Stretch(sw, "button", "BACKGROUND")
+    local gem = sw:CreateTexture(nil, "ARTWORK")
+    gem:SetSize(small and 15 or 18, small and 15 or 18); gem:SetPoint("LEFT", small and 20 or 24, 1)
+    local l = sw:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    l:SetPoint("LEFT", gem, "RIGHT", 6, 0)
+    local hl = sw:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 16, -7); hl:SetPoint("BOTTOMRIGHT", -10, 7); hl:SetColorTexture(1, 1, 1, 0.12)
+    local function Paint(on)
+        sw.art:SetArt(on and "button" or "button_grey")
+        UI.Gem(gem, on and "green" or "grey")
+        l:SetText(on and "On" or "Off")
+        if on then l:SetTextColor(INK[1], INK[2], INK[3]) else l:SetTextColor(0.85, 0.85, 0.85) end
+    end
+    sw:SetScript("OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        UI.Click(on)
+        Paint(on)
+        ns.db[key] = on
+        if onToggle then UI.Later(function() onToggle(on) end) end
+        UI.Later(function() page:Refresh() end)
+    end)
+    sw:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(sw, "ANCHOR_LEFT")
+        GameTooltip:SetText(title or ""); GameTooltip:AddLine("Turn this on or off.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.controls[#page.controls + 1] = { Refresh = function()
+        local on = ns.db[key] and true or false
+        sw:SetChecked(on)
+        Paint(on)
+    end }
+    return sw
+end
+
 UI.SCROLL_ROOM = SB_W + 6
 -- the arrows in scroll.blp: normal, hover, pressed, greyed
 local ARROWS = {
@@ -773,42 +814,9 @@ function UI.NewPage(o)
 
     -- the page's on/off: a little plate with a lit (or dark) gem and the word
     if o.toggleKey then
-        local sw = CreateFrame("CheckButton", nil, head)
-        sw:SetSize(96, 38)
+        local sw = UI.Switch(head, p, o.toggleKey, o.title, o.onToggle)
         sw:SetPoint("RIGHT", 0, 2)
-        sw.art = UI.Stretch(sw, "button", "BACKGROUND")
-        local gem = sw:CreateTexture(nil, "ARTWORK")
-        gem:SetSize(18, 18); gem:SetPoint("LEFT", 24, 1)
-        local l = sw:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        l:SetPoint("LEFT", gem, "RIGHT", 6, 0)
-        local hl = sw:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetPoint("TOPLEFT", 16, -7); hl:SetPoint("BOTTOMRIGHT", -10, 7); hl:SetColorTexture(1, 1, 1, 0.12)
-        local function Paint(on)
-            sw.art:SetArt(on and "button" or "button_grey")
-            UI.Gem(gem, on and "green" or "grey")
-            l:SetText(on and "On" or "Off")
-            if on then l:SetTextColor(INK[1], INK[2], INK[3]) else l:SetTextColor(0.85, 0.85, 0.85) end
-        end
-        sw:SetScript("OnClick", function(self)
-            local on = self:GetChecked() and true or false
-            UI.Click(on)
-            Paint(on)
-            ns.db[o.toggleKey] = on
-            if o.onToggle then UI.Later(function() o.onToggle(on) end) end
-            UI.Later(function() p:Refresh() end)
-        end)
-        sw:SetScript("OnEnter", function()
-            GameTooltip:SetOwner(sw, "ANCHOR_LEFT")
-            GameTooltip:SetText(o.title); GameTooltip:AddLine("Turn this on or off.", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
         p.toggleButton = sw
-        p.controls[#p.controls + 1] = { Refresh = function()
-            local on = ns.db[o.toggleKey] and true or false
-            sw:SetChecked(on)
-            Paint(on)
-        end }
     end
 
     p.top = -4
@@ -968,9 +976,16 @@ function Page:ResetTool(o)
     return b
 end
 
-function Page:Card(title, plain)
+-- o (optional): { toggleKey, onToggle }: an on/off for this card's feature, in its title row
+function Page:Card(title, plain, o)
     local c = NewCard(self, title, plain)
     self.cards[#self.cards + 1] = c
+    if o and o.toggleKey then
+        local sw = UI.Switch(c.frame, self, o.toggleKey, title, o.onToggle, true)
+        sw:SetPoint("TOPRIGHT", c.frame, "TOPRIGHT", -14, -CARD_TOP + 6)
+        self.keys[o.toggleKey] = true
+        c.toggleButton = sw
+    end
     return c
 end
 

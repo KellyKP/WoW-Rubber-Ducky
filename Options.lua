@@ -71,6 +71,8 @@ local function AddPoleSwapCard(p)
     nextLine:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
     nextLine:SetJustifyH("LEFT")
     swap:Text("Swaps your fishing pole and your weapon.", true)
+    swap:Toggle{ label = "Put on my fishing gear with the pole", key = "fishingGear",
+        desc = "Anything in your bags with a fishing bonus. Your own gear goes back on after." }
     swap:Toggle{ label = "Show a splash when you swap", key = "swapSplash" }
     swap:Toggle{ label = "Play a sound when you swap", key = "swapSound" }
     swap:Buttons{ { "Show me", function() ns.Splash:PreviewSwap() end, width = 120 } }
@@ -226,8 +228,7 @@ local function BobberPage()
     mine:Choice{ label = "Height", options = { { -20, "Low" }, { 20, "Medium" }, { 60, "High" } }, key = "markerOffsetY",
         onChange = marker, maxWidth = 110 }
 
-    local sp = p:Card("Sparkles")
-    sp:Toggle{ label = "Sparkles around your bobber", key = "sparkleEnabled", onChange = sparkle }
+    local sp = p:Card("Sparkles", nil, { toggleKey = "sparkleEnabled", onToggle = sparkle })
     sp:Choice{ label = "Amount", options = { { 1, "Subtle" }, { 2, "Normal" }, { 3, "Lots" } }, key = "sparkleAmount",
         onChange = sparkle, maxWidth = 110 }
     sp:Choice{ label = "Spread", options = { { 60, "Tight" }, { 90, "Normal" }, { 130, "Wide" } }, key = "sparkleSpread",
@@ -277,9 +278,8 @@ end
 local function AddSplashCards(p)
     local list = ns.Splash.BANNERS
 
-    local pick = p:Card("Catch splash")
-    pick:Toggle{ label = "Show a splash with your catch", key = "splashEnabled",
-        desc = "A big BAM and what you caught, when your catch skips the loot window." }
+    local pick = p:Card("Catch splash", nil, { toggleKey = "splashEnabled" })
+    pick:Text("A big BAM and what you caught, when your catch skips the loot window.", true)
     -- tiles like the bobber picker's: navy, the chosen one parchment with a blue gem
     local TW, TH, GAP, PER = 132, 72, 6, 3
     local rowsN = math.ceil(#list / PER)
@@ -462,6 +462,9 @@ local function CatchPage()
     local loot = p:Card("Looting")
     loot:Toggle{ label = "Auto loot your catch", key = "autoLootFishing",
         desc = "Your catch goes straight to your bags." }
+    loot:Toggle{ label = "Open clams, Bloated fish and crates for me", key = "autoOpen",
+        desc = "One at a time, just after the loot window closes." }
+    loot:Text("Never locked chests, never in a fight, never at a vendor, bank or mailbox, and only with room in your bags.", true)
     AddSplashCards(p)
     p:ResetTool{ extra = { "splashBannerKey" } }
     return p
@@ -497,7 +500,7 @@ local function TacklePage()
     local p = UI.NewPage{ title = "Tackle wheel", subtitle = "Your lures, camp gear and favourite places, on one wheel.",
         icon = ns.MEDIA .. "Tackle\\icon_wheel", crop = false }
     local c = p:Card("The wheel")
-    c:Text("Two pages. Fishing: up to four of your lures round the top (hold your pole, pick one and it goes straight on); Mrrl's, your journal and Ducky's Challenges along the bottom, Professions on the left. Camp: your campfire kits, any camp features you carry (from any profession) and fishing foods. Out of combat for now.", true)
+    c:Text("Two pages. Fishing: up to four of your lures round the top (hold your pole, pick one and it goes straight on); Mrrl's, your journal and Ducky's Challenges along the bottom, Percy's Request Board on the left. Camp: your campfire kits, any camp features you carry (from any profession) and fishing foods. Out of combat for now.", true)
     c:Buttons{ { "Open the wheel", function() if ns.Tackle then ns.Tackle:Open() end end, width = 160 } }
     c:Text("With a mouse: point and click, and the mouse wheel turns the page. With a controller: the right stick points, A picks, LB and RB turn the page, B closes.", true)
     local m = p:Card("Opening the wheel")
@@ -516,10 +519,7 @@ local function JournalPage()
     local c = p:Card("The journal")
     c:Choice{ label = "Size", options = { { 0.8, "Small" }, { 1, "Medium" }, { 1.25, "Large" } }, key = "journalScale",
         onChange = function() ns.Journal:Apply() end, maxWidth = 110 }
-    c:Buttons{ { "Open the journal", function() ns.Journal:Show() end, width = 160 },
-        { "Ducky's Challenges", function() ns.ChallengesWindow:Show() end, width = 170 },
-        { "Visit Mrrl", function() ns.Shop:Show() end, width = 120 } }
-    c:Toggle{ label = "Pop a banner when you finish a challenge", key = "challengeToasts" }
+    c:Buttons{ { "Open the journal", function() ns.Journal:Show() end, width = 160 } }
     c:Text("Open it any time from Rubber Ducky's line in the minimap's AddOns list. Drag the book to move it.", true)
     local m = p:Card("Opening the journal yourself")
     m:Toggle{ label = "Show a journal button", key = "journalButton", onChange = function() ns.Journal:ApplyButton() end,
@@ -615,11 +615,47 @@ local function DeveloperPage()
 end
 
 
+-- Ducky's Challenges and Mrrl's: the Fishbones you earn and what they buy
+local function ChallengesPage()
+    local p = UI.NewPage{ title = "Challenges & Fishbones", subtitle = "Ducky's Challenges, and what your Shiny Fishbones buy at Mrrl's.",
+        icon = ns.MEDIA .. "Flair\\fishbone", crop = false }
+    local c = p:Card("Ducky's Challenges")
+    c:Buttons{ { "Ducky's Challenges", function() ns.ChallengesWindow:Show() end, width = 170 } }
+    c:Toggle{ label = "Pop a banner when you finish a challenge", key = "challengeToasts" }
+    c:Text("Little fishing goals, from your first catch to your biggest whopper. Each one pays a few Shiny Fishbones.", true)
+    local m = p:Card("Mrrl's Doohicky Emporium")
+    m:Buttons{ { "Visit Mrrl", function() ns.Shop:Show() end, width = 140 } }
+    m:Text("Spend your Shiny Fishbones on bobbers, quarterboards, mottos and charms.", true)
+    p:ResetTool{}
+    return p
+end
+
+
+-- Percy's Request Board: little fishing requests, letters and gifts
+local function PercyPage()
+    local p = UI.NewPage{ title = "Percy's Request Board", subtitle = "Little fishing requests from folk around Azeroth, and letters back.",
+        icon = ns.MEDIA .. "Percy\\icon", crop = false, toggleKey = "percy",
+        onToggle = function(on)
+            if ns.Log and ns.Log.mailButton then ns.Log.mailButton:SetShown(on and ns.db.percyOnLog ~= false) end
+            if not on and ns.Percy then ns.Percy:Hide() end
+        end }
+    local pc = p:Card("The board")
+    pc:Toggle{ label = "Show Percy's mailbox on the fishing log", key = "percyOnLog",
+        desc = "It stands by the fishing duck. Click it to open the board.",
+        onChange = function(on) if ns.Log and ns.Log.mailButton then ns.Log.mailButton:SetShown(on and ns.db.percy ~= false) end end }
+    pc:Toggle{ label = "Tell me in chat when a new request arrives", key = "percyNews" }
+    pc:Buttons{ { "Open the board", function() if ns.Percy then ns.Percy:Show() end end, width = 160 } }
+    pc:Text("Catch what they ask for, send it with Percy, and a letter comes back with a few Shiny Fishbones. Requests are sized to what you can catch now, and there's no rush. Or type /ducky percy.", true)
+    p:ResetTool{}
+    return p
+end
+
+
 -- Fishing flair: your quarterboard over your head while you fish, for other
 -- Rubber Ducky anglers to see
 local function FlairPage()
     local apply = function() if ns.Social then ns.Social:Apply() end end
-    local p = UI.NewPage{ title = "Fishing flair", subtitle = "Your quarterboard, for Fellow Ducky Anglers to see.",
+    local p = UI.NewPage{ title = "Fishing flair", subtitle = "Your quarterboard, and fishing alongside Fellow Ducky Anglers.",
         icon = ns.MEDIA .. "Flair\\fishbone", crop = false, toggleKey = "socialEnabled", onToggle = apply }
     local c = p:Card("Your quarterboard")
     -- a live look at it, swinging and all
@@ -647,6 +683,14 @@ local function FlairPage()
     s:Choice{ label = "Height", options = { { -6, "Low" }, { 4, "Medium" }, { 16, "High" } }, key = "boardLift",
         onChange = apply, maxWidth = 110 }
     s:Text("Boards only show while your fishing pole is out, and only if you show player names. When a Fellow Ducky Angler is fishing in your zone, friendly nameplates come on so their boards have something to hang from. Everyone's names, titles and guilds still show, and it all goes back when they leave or you put your pole away. Nobody else fishing nearby: nothing changes.", true)
+    -- everything else that involves other players lives here too
+    local t = p:Card("Fishing together")
+    t:Toggle{ label = "Tell Fellow Ducky Anglers nearby about my whoppers and records, and hear theirs", key = "catchNews",
+        onChange = apply, desc = "A line in chat, never a splash, and at most one a minute from anyone." }
+    t:Toggle{ label = "Send and take gifts of Shiny Fishbones", key = "gifts", onChange = apply,
+        desc = "From the gift at the bottom of Percy's board." }
+    t:Text("Gifts: give some of your Fishbones to a Fellow Ducky Angler fishing near you, up to " .. ((ns.Percy and ns.Percy.GIFT_CAP) or 50) .. " a day. Both of you need your poles out, and they need \"Show my board to Fellow Ducky Anglers\" on.", true)
+    t:Text("Fishing luck: while your pole's out, each Fellow Ducky Angler fishing in your zone adds 10% to your Fishbone luck, up to double. They count you only while \"Show my board to Fellow Ducky Anglers\" is on.", true)
     p:ResetTool{ apply = apply }
     return p
 end
@@ -663,7 +707,7 @@ local function Build()
         { "bobber", "Bobber", BobberPage }, { "onebutton", "One-button fishing", OneButtonPage },
         { "tackle", "Tackle wheel", TacklePage },
         { "catch", "Your catch", CatchPage }, { "log", "Fishing log", LogPage },
-        { "journal", "Fishing journal", JournalPage }, { "flair", "Fishing flair", FlairPage },
+        { "journal", "Fishing journal", JournalPage }, { "percy", "Percy's Request Board", PercyPage }, { "challenges", "Challenges & Fishbones", ChallengesPage }, { "flair", "Fishing flair", FlairPage },
         { "developer", "Developer", DeveloperPage },
     }
     for _, item in ipairs(list) do

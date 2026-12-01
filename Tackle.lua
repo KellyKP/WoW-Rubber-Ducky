@@ -1,6 +1,6 @@
 -- Rubber Ducky: the tackle wheel. A ship's wheel of slices, in pages (LB/RB,
 -- or the mouse wheel): Fishing has the lures in your bags (pick one and it goes
--- on your pole) plus Mrrl's shop, Professions and Ducky's Challenges; Camp has
+-- on your pole) plus Mrrl's shop, Percy's board and Ducky's Challenges; Camp has
 -- the campfire, Forever's camp pieces and the fish foods that boost fishing. Opens from /ducky tackle, a macro (/click
 -- RubberDuckyTackleButton) or the tackle box on the fishing log; out of combat
 -- only, for now (putting a lure on is something the game guards in combat).
@@ -60,8 +60,8 @@ Tackle.FOODS = {
 }
 -- where things sit round the wheel (slice 0 is the top, going clockwise): on
 -- the Fishing page: Mrrl's, the journal and the challenges along the bottom,
--- Professions on the left; lures round the top, best first
-local SHOP_SLICE, BOOK_SLICE, CHAL_SLICE, PROF_SLICE = 3, 4, 5, 6
+-- Percy's board on the left; lures round the top, best first
+local SHOP_SLICE, BOOK_SLICE, CHAL_SLICE, PERCY_SLICE = 3, 4, 5, 6
 local LURE_SLICES = { 7, 0, 1, 2 }
 local PAGES = { "Fishing", "Camp" }
 local page = 1
@@ -73,7 +73,7 @@ local wheel, lit, plaque, slots, closeBtn
 local PLAQUE_W, PLAQUE_H = 460, 110
 local PQ = PLAQUE_H / 99
 local selected
-local content = {} -- slice -> { kind = "lure" | "food" | "camp" | "fire" | "shop" | "prof" | "challenges" | "journal", id, bonus, count, low }
+local content = {} -- slice -> { kind = "lure" | "food" | "camp" | "fire" | "shop" | "challenges" | "journal" | "percy", id, bonus, count, low }
 
 local function Count(id)
     local get = C_Item and C_Item.GetItemCount or GetItemCount
@@ -155,12 +155,10 @@ local function PoleLine()
     return "No lure on your pole."
 end
 
--- the game's own button for the Professions window (or the spellbook, where
--- professions live in it)
-function Tackle.ProfButton()
-    for _, n in ipairs({ "ProfessionMicroButton", "SpellbookMicroButton" }) do
-        if _G[n] then return _G[n] end
-    end
+-- playing on a controller (the game's gamepad mode): camp gear is set down at
+-- your feet, as there's no mouse to place it with
+function Tackle.PadPlace()
+    return ns.OneKey and ns.OneKey.GamepadUIOn and ns.OneKey.GamepadUIOn() and true or false
 end
 
 local function Point(i) -- a slice's centre, from the wheel's middle
@@ -208,8 +206,8 @@ local function Paint()
         title = "Mrrl's Doohickey Emporium"
     elseif c.kind == "journal" then
         title = "Fishing Journal"
-    elseif c.kind == "prof" then
-        title = "Professions"
+    elseif c.kind == "percy" then
+        title, sub = "Percy's Request Board", "Little fishing requests from folk around Azeroth."
     else
         title = "Ducky's Challenges"
     end
@@ -273,7 +271,7 @@ local function Fill()
     content = {}
     if PAGES[page] == "Fishing" then
         content[SHOP_SLICE] = { kind = "shop" }
-        content[PROF_SLICE] = { kind = "prof" }
+        if not ns.db or ns.db.percy ~= false then content[PERCY_SLICE] = { kind = "percy" } end
         content[CHAL_SLICE] = { kind = "challenges" }
         content[BOOK_SLICE] = { kind = "journal" }
         -- a lure only goes on a pole in your hands: without one they can't be picked
@@ -298,8 +296,8 @@ local function Fill()
     for i = 0, SLICES - 1 do
         local s, c = slots[i], content[i]
         s.icon:SetShown(c ~= nil)
-        -- items sit over their numbers; Mrrl's, Professions and the challenges fill the slice
-        local big = c and (c.kind == "shop" or c.kind == "challenges" or c.kind == "prof" or c.kind == "journal")
+        -- items sit over their numbers; Mrrl's, Percy and the challenges fill the slice
+        local big = c and (c.kind == "shop" or c.kind == "challenges" or c.kind == "percy" or c.kind == "journal")
         s.icon:SetSize(big and BIG_ICON or ICON, big and BIG_ICON or ICON)
         s.icon:ClearAllPoints()
         s.icon:SetPoint("CENTER", 0, big and 0 or 8 * F)
@@ -319,6 +317,11 @@ local function Fill()
                     -- (the button's own "use it on a slot" step was left hanging)
                     s:SetAttribute("type", "macro")
                     s:SetAttribute("macrotext", "/use item:" .. c.id .. "\n/use " .. MH)
+                elseif (c.kind == "camp" or c.kind == "fire") and Tackle.PadPlace() then
+                    -- campfire kits and camp gear you set down on the ground: with a controller there's
+                    -- no mouse to place it, so it goes down at your feet
+                    s:SetAttribute("type", "macro")
+                    s:SetAttribute("macrotext", "/use [@player] item:" .. c.id)
                 else
                     s:SetAttribute("type", "item")
                     s:SetAttribute("item", "item:" .. c.id)
@@ -329,14 +332,7 @@ local function Fill()
             s:SetAttribute("type", "spell")
             s:SetAttribute("spell", Tackle.CAMPFIRE)
         elseif c then
-            -- Professions: a secure click on the game's own Professions button, so
-            -- the game opens it. Opened from our code it would carry our mark, and
-            -- anything protected done through it afterwards gets blocked.
-            if c.kind == "prof" then
-                local b = Tackle.ProfButton()
-                if b then s:SetAttribute("type", "click"); s:SetAttribute("clickbutton", b) end
-            end
-            s.icon:SetTexture(c.kind == "shop" and (DIR .. "icon_shop") or c.kind == "prof" and "Interface\\Icons\\Trade_Fishing"
+            s.icon:SetTexture(c.kind == "shop" and (DIR .. "icon_shop") or c.kind == "percy" and (ns.MEDIA .. "Percy\\icon")
                 or c.kind == "journal" and (ns.MEDIA .. "Journal\\button")
                 or (DIR .. "icon_challenges"))
         end
@@ -469,8 +465,9 @@ local function Build()
                 Sparkle()
                 if ns.UI then ns.UI.Sound("shopBought") end
                 C_Timer.After(CHEER, function() Tackle:Close() end)
-            elseif c.kind == "prof" then
-                Tackle:Close() -- the secure click has opened it
+            elseif c.kind == "percy" then
+                Tackle:Close()
+                if ns.Percy then ns.Percy:Show() end
             elseif c.kind == "shop" then
                 Tackle:Close()
                 if ns.Shop then ns.Shop:Show() end
@@ -723,7 +720,7 @@ macro:SetScript("OnClick", function() Tackle:Toggle() end)
 
 -- a macro to drag onto an action bar
 Tackle.MACRO_ICON = "Interface\\Icons\\INV_G_FishingBobber_05" -- the rubber duck bobber
-function Tackle:PickupMacro() ns.PickupMacro("Lures", Tackle.MACRO_ICON, "/ducky tackle", "tackle wheel") end
+function Tackle:PickupMacro() ns.PickupMacro("Tackle", Tackle.MACRO_ICON, "/ducky tackle", "tackle wheel") end
 
 -- for tests
 function Tackle.State() return { selected = selected, content = content, slots = slots, wheel = wheel, page = PAGES[page], plaque = plaque } end

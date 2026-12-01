@@ -36,6 +36,7 @@ ns.defaults = {
     oneKeyButton    = 4,      -- 4 Interact, 5 right trigger, 6 left trigger
     padType         = "auto", -- auto / xbox / playstation / switch
     autoLootFishing = true,
+    autoOpen      = false,   -- open clams, Bloated fish and crates you fish up
 
     -- Catch splash
     splashEnabled    = true,
@@ -54,6 +55,9 @@ ns.defaults = {
     logButton   = false,  -- a little button that opens and closes the log
     rankAlert   = true,   -- a banner under the log when you can learn the next fishing rank
     tackleOnLog = true,   -- the tackle box by the duck on the log (opens the tackle wheel)
+    percy       = true,   -- Percy's Request Board: requests, letters
+    percyOnLog  = true,   -- Percy's mailbox on the log (opens the board)
+    percyNews   = true,   -- a line in chat when a new request arrives
     logButtonLocked = false, -- right-click the button to lock it in place
     logButtonSize   = 40,    -- about an action button
     journalEnabled  = true,
@@ -63,6 +67,9 @@ ns.defaults = {
     socialEnabled = true,
     shareFlair    = true,    -- others see yours
     seeFlair      = true,    -- you see theirs
+    catchNews     = true,    -- tell nearby anglers about whoppers and records (and hear theirs)
+    fishingGear   = true,    -- your fishing gear (hats, boots...) goes on and off with the pole
+    gifts         = true,    -- send and take Fishbone gifts from nearby anglers (Percy carries them)
     logBoard      = true,    -- yours hangs off the fishing log
     boardWidth    = 240,     -- Small 200, Medium 240, Large 280
     boardLift     = 4,       -- how far above the name: Low -6, Medium 4, High 16
@@ -194,7 +201,7 @@ end
 -- were shortened ("Ducky Log" and so on) are renamed when they're next looked
 -- up, so they stay on your bars.
 ns.OLD_MACRO = { Pole = { "Ducky Pole" }, Log = { "Ducky Log" }, Journal = { "Ducky Journal" },
-    Lures = { "Ducky Tackle", "Lure" } }
+    Tackle = { "Lures", "Ducky Tackle", "Lure" } }
 function ns.MacroIndex(name)
     local i = ns.Safe(GetMacroIndexByName, name)
     if i and i > 0 then return i end
@@ -388,9 +395,18 @@ local function ErrorKind(msg)
 end
 ns.FishErrorKind = ErrorKind
 
+-- a cast stopped this soon after it began is a re-cast (hunting for a pool),
+-- not a miss: no splash, and it isn't counted
+ns.RECAST_GRACE = 0.5
+
 function ns:ShowMiss(kind)
     local cast = self.castStart or 0
     if self.missShownFor == cast then return end
+    local stop = self.fishing and GetTime() or self.lastStop or GetTime()
+    if cast > 0 and stop - cast < ns.RECAST_GRACE then
+        if self.Probe then self.Probe:Mark("re-cast, no miss") end
+        return
+    end
     if (self.lastLootAt or 0) >= cast then return end
     if InCombatLockdown and InCombatLockdown() then return end
     self.missShownFor = cast
@@ -586,6 +602,7 @@ local function Help()
     print("  /ducky challenges    open or close Ducky's Challenges")
     print("  /ducky shop          visit Mrrl's Doohicky Emporium")
     print("  /ducky tackle        the tackle wheel: your lures, camp gear and more")
+    print("  /ducky percy         Percy's Request Board")
     print("  /ducky welcome       show the welcome screen again")
     print("  /ducky restore       put your sound, camera and soft-target settings back now")
     -- developer commands (debug, console, button, probe, events, mark, flairtest, ranktest) aren't listed
@@ -615,6 +632,10 @@ SlashCmdList.RUBBERDUCKY = function(msg)
         if ns.OneKey then ns.OneKey:Update() end
     elseif msg == "tackle" or msg == "wheel" then
         if ns.Tackle then ns.Tackle:Toggle() end
+    elseif msg == "squawks" then
+        if ns.Percy then ns.Percy.TestSquawks() end
+    elseif msg == "percy" or msg == "board" or msg == "requests" then
+        if ns.Percy then ns.Percy:Toggle() end
     elseif msg == "icons" then
         if ns.Picker then ns.Picker:Toggle() end
     elseif msg:match("^swap") then

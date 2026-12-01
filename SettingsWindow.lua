@@ -25,7 +25,7 @@ local TABS = {
     { "soundcam", "Sound & Camera", { "sound", "camera" } },
     { "catch", "Your Catch", { "catch" } },
     { "records", "Journal & Log", { "journal", "log" } },
-    { "social", "Social", { "flair" } },
+    { "social", "Game & Social", { "percy", "challenges", "flair" } },
 }
 SW.TABS = TABS
 local function TabOf(key)
