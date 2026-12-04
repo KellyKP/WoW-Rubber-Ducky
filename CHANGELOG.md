@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.1
+
+### Fixed
+
+- Campfire kits and camp gear on the tackle wheel work again. With a controller they said you couldn't use the item yet. Now, on a controller, they're set down straight away, and if something's in the way, it says so.
+
 ## 0.26.0
 
 ### New

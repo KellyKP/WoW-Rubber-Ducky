@@ -5,6 +5,10 @@ local Changelog = {}
 ns.Changelog = Changelog
 
 Changelog.entries = {
+    { "0.26.1", {
+        "|cffffd100Fixed|r",
+        "Campfire kits and camp gear on the tackle wheel work again. With a controller they said you couldn't use the item yet. Now, on a controller, they're set down straight away, and if something's in the way, it says so.",
+    } },
     { "0.26.0", {
         "|cffffd100New|r",
         "Every fish you catch now has a weight, shown after its name on the catch splash. Most come in small, and now and then one's a whopper (about 1 in 20), worth 2 Shiny Fishbones. Beat your heaviest of a fish once you've caught 10 of it and that's a new record, worth 1 more.",

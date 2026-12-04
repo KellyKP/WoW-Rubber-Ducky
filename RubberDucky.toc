@@ -2,7 +2,7 @@
 ## Title: Rubber Ducky
 ## Notes: Your little fishing buddy.
 ## Author: Rubber Ducky
-## Version: 0.26.0
+## Version: 0.26.1
 ## Category: Professions
 ## Category-enUS: Professions
 ## X-License: MIT

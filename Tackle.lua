@@ -155,12 +155,6 @@ local function PoleLine()
     return "No lure on your pole."
 end
 
--- playing on a controller (the game's gamepad mode): camp gear is set down at
--- your feet, as there's no mouse to place it with
-function Tackle.PadPlace()
-    return ns.OneKey and ns.OneKey.GamepadUIOn and ns.OneKey.GamepadUIOn() and true or false
-end
-
 local function Point(i) -- a slice's centre, from the wheel's middle
     local a = math.rad(i * (360 / SLICES))
     return math.sin(a) * RING, math.cos(a) * RING
@@ -317,11 +311,12 @@ local function Fill()
                     -- (the button's own "use it on a slot" step was left hanging)
                     s:SetAttribute("type", "macro")
                     s:SetAttribute("macrotext", "/use item:" .. c.id .. "\n/use " .. MH)
-                elseif (c.kind == "camp" or c.kind == "fire") and Tackle.PadPlace() then
-                    -- campfire kits and camp gear you set down on the ground: with a controller there's
-                    -- no mouse to place it, so it goes down at your feet
+                elseif (c.kind == "camp" or c.kind == "fire") and UsingPad() then
+                    -- something you set on the ground, on a controller: there's no
+                    -- mouse to place it with, so it goes straight down where the
+                    -- (hidden) cursor points, with no green circle to place
                     s:SetAttribute("type", "macro")
-                    s:SetAttribute("macrotext", "/use [@player] item:" .. c.id)
+                    s:SetAttribute("macrotext", "/use [@cursor] item:" .. c.id)
                 else
                     s:SetAttribute("type", "item")
                     s:SetAttribute("item", "item:" .. c.id)
@@ -461,6 +456,7 @@ local function Build()
             local c = content[i]
             if not c then return end
             if c.low then return end
+            if c.kind == "camp" or c.kind == "fire" then Tackle.placedAt = GetTime() end
             if c.kind == "lure" or c.kind == "food" or c.kind == "camp" or c.kind == "fire" then
                 Sparkle()
                 if ns.UI then ns.UI.Sound("shopBought") end
@@ -702,6 +698,20 @@ end
 function Tackle:Toggle()
     if self:IsShown() then self:Close() else self:Open() end
 end
+
+-- the game won't set it down there (a wall, a slope, someone standing on it):
+-- say so plainly, under the game's own red message
+Tackle.IN_THE_WAY = "Something's in the way! Try a clearer spot."
+local placing = CreateFrame("Frame")
+placing:RegisterEvent("UI_ERROR_MESSAGE")
+placing:SetScript("OnEvent", function(_, _, _, msg)
+    if not Tackle.placedAt or GetTime() - Tackle.placedAt > 2 then return end
+    local m = tostring(msg or ""):lower()
+    -- not for the ones that already say what's wrong
+    if m:find("yet") or m:find("cooldown") or m:find("combat") or m:find("moving") or m:find("ready") then return end
+    Tackle.placedAt = nil
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then UIErrorsFrame:AddMessage(Tackle.IN_THE_WAY, 1, 0.82, 0) end
+end)
 
 -- a fight starting closes it, while it still can; bags changing refills it
 local events = CreateFrame("Frame")
