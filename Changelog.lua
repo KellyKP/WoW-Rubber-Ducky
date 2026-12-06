@@ -5,6 +5,11 @@ local Changelog = {}
 ns.Changelog = Changelog
 
 Changelog.entries = {
+    { "0.26.2", {
+        "|cffffd100New|r",
+        "The Cozy Sleeping Bag now shows on the tackle wheel's Camp page, with your other camp gear, when it's in your bags.",
+        "Items on the tackle wheel that are cooling down now show it: a dark sweep over the icon with the time left on it, and \"Ready in\" with the exact time under the wheel when you point at one. Picking one that isn't ready keeps the wheel open.",
+    } },
     { "0.26.1", {
         "|cffffd100Fixed|r",
         "Campfire kits and camp gear on the tackle wheel work again. With a controller they said you couldn't use the item yet. Now, on a controller, they're set down straight away, and if something's in the way, it says so.",

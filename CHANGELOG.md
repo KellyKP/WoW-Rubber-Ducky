@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.2
+
+### New
+
+- The Cozy Sleeping Bag now shows on the tackle wheel's Camp page, with your other camp gear, when it's in your bags.
+- Items on the tackle wheel that are cooling down now show it: a dark sweep over the icon with the time left on it, and "Ready in" with the exact time under the wheel when you point at one. Picking one that isn't ready keeps the wheel open.
+
 ## 0.26.1
 
 ### Fixed

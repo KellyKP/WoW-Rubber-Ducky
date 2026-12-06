@@ -42,6 +42,7 @@ Tackle.KITS = { 279974, 279961, 279981 } -- Expert, Journeyman, Basic Campfire K
 -- every profession's camp features, put out at a campfire (people carry
 -- different ones for different jobs); fishing's first
 Tackle.CAMP = {
+    211527,                 -- anyone's: Cozy Sleeping Bag (rest in it for bonus experience)
     279967, 279965, 279966, -- Fishing: Fish Bowl, Fishing Rack, Fishing Hut
     279957, 279982,         -- Cooking: Cookie's Feast, Iron Oven
     279956, 279970, 279990, -- Alchemy: Mana Well, Fermenter, Alchemy Laboratory
@@ -94,6 +95,47 @@ local function SpellIcon(id)
     if not i and GetSpellTexture then i = ns.Safe(GetSpellTexture, id) end
     return i or 135805
 end
+-- a slice's cooldown: start, duration (0, 0 when it's ready). The global
+-- cooldown after any cast isn't counted: that's not the item's own wait.
+local GCD = 1.5
+local function SliceCooldown(c)
+    if not c then return 0, 0 end
+    local start, dur
+    if c.id then
+        local get = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+        if get then start, dur = ns.Safe(get, c.id) end
+    elseif c.kind == "fire" then
+        if C_Spell and C_Spell.GetSpellCooldown then
+            local info = ns.Safe(C_Spell.GetSpellCooldown, Tackle.CAMPFIRE)
+            if type(info) == "table" then start, dur = info.startTime, info.duration end
+        elseif GetSpellCooldown then
+            start, dur = ns.Safe(GetSpellCooldown, Tackle.CAMPFIRE)
+        end
+    end
+    start, dur = tonumber(start) or 0, tonumber(dur) or 0
+    if start <= 0 or dur <= GCD then return 0, 0 end
+    return start, dur
+end
+-- what's left of it, in seconds (0 when it's ready)
+function Tackle.CooldownLeft(c)
+    local start, dur = SliceCooldown(c)
+    if dur == 0 then return 0 end
+    return math.max(0, start + dur - GetTime())
+end
+-- short, for the icon: 1h, 12m, 45
+function Tackle.ShortTime(t)
+    if t >= 3600 then return ("%dh"):format(math.ceil(t / 3600)) end
+    if t >= 60 then return ("%dm"):format(math.ceil(t / 60)) end
+    return ("%d"):format(math.ceil(t))
+end
+-- longer, for the plaque: 1:05:00, 12:30, 0:45
+local function LongTime(t)
+    t = math.ceil(t)
+    local fl = math.floor
+    if t >= 3600 then return ("%d:%02d:%02d"):format(fl(t / 3600), fl((t % 3600) / 60), t % 60) end
+    return ("%d:%02d"):format(fl(t / 60), t % 60)
+end
+
 -- the campfire kits you carry, best first: { id, count }
 function Tackle.Kits()
     local list = {}
@@ -204,6 +246,12 @@ local function Paint()
         title, sub = "Percy's Request Board", "Little fishing requests from folk around Azeroth."
     else
         title = "Ducky's Challenges"
+    end
+    -- something you'd use that's still cooling down: when it'll be ready
+    if c and (c.kind == "lure" or c.kind == "food" or c.kind == "camp" or c.kind == "fire") and not c.low then
+        local left = Tackle.CooldownLeft(c)
+        if left > 0 then sub, warn = "Ready in " .. LongTime(left) .. ".", true end
+        wheel.waiting = left > 0
     end
     plaque.title:SetText(title)
     plaque.sub:SetText(sub)
@@ -332,6 +380,45 @@ local function Fill()
                 or (DIR .. "icon_challenges"))
         end
     end
+    Tackle.Cooldowns()
+end
+
+-- a few times a second while it's open: the numbers, and the plaque's
+-- "Ready in" when what you're pointing at is still cooling down
+function Tackle.Tick()
+    if not (wheel and wheel:IsShown()) then return end
+    for i = 0, SLICES - 1 do
+        local left = Tackle.CooldownLeft(content[i])
+        slots[i].timer:SetText(left > 0 and Tackle.ShortTime(left) or "")
+        if left == 0 and slots[i].cd:IsShown() then slots[i].cd:Hide() end
+    end
+    local c = selected and content[selected]
+    local left = c and not c.low and Tackle.CooldownLeft(c) or 0
+    if left > 0 then
+        plaque.sub:SetText("Ready in " .. LongTime(left) .. ".")
+        wheel.waiting = true
+    elseif wheel.waiting then
+        wheel.waiting = false
+        Paint() -- it's ready: back to its usual line
+    end
+end
+
+-- the sweeps and the times left, for whatever's on the wheel
+function Tackle.Cooldowns()
+    if not slots then return end
+    for i = 0, SLICES - 1 do
+        local s, c = slots[i], content[i]
+        local start, dur = SliceCooldown(c)
+        if dur > 0 then
+            s.cd:SetCooldown(start, dur)
+            s.cd:Show()
+            s.timer:SetText(Tackle.ShortTime(math.max(0, start + dur - GetTime())))
+        else
+            if s.cd.Clear then s.cd:Clear() end
+            s.cd:Hide()
+            s.timer:SetText("")
+        end
+    end
 end
 
 -- the first slice worth pointing at: your best lure on Fishing, the first thing on Camp
@@ -434,6 +521,20 @@ local function Build()
         s.hl:SetBlendMode("ADD")
         s.hl:SetAllPoints(s.icon)
         s.hl:Hide()
+        -- a cooldown: the game's dark sweep over the icon, and our own time left
+        -- on top (the game's own numbers depend on a setting many have off)
+        s.cd = CreateFrame("Cooldown", nil, s, "CooldownFrameTemplate")
+        s.cd:SetAllPoints(s.icon)
+        if s.cd.SetDrawEdge then s.cd:SetDrawEdge(false) end
+        if s.cd.SetHideCountdownNumbers then s.cd:SetHideCountdownNumbers(true) end
+        s.cd:Hide()
+        local over = CreateFrame("Frame", nil, s)
+        over:SetAllPoints(s.icon)
+        over:SetFrameLevel(s:GetFrameLevel() + 3)
+        s.timer = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        s.timer:SetPoint("CENTER", over, "CENTER", 0, 0)
+        s.timer:SetTextColor(1, 0.92, 0.6)
+        if s.timer.SetShadowOffset then s.timer:SetShadowOffset(1, -1) end
         s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         s.count:SetPoint("BOTTOMRIGHT", s.icon, "BOTTOMRIGHT", 2, -1)
         s.bonus = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -456,6 +557,9 @@ local function Build()
             local c = content[i]
             if not c then return end
             if c.low then return end
+            -- still cooling down: the game says it isn't ready; no cheer, and the
+            -- wheel stays open for something else
+            if Tackle.CooldownLeft(c) > 0 then return end
             if c.kind == "camp" or c.kind == "fire" then Tackle.placedAt = GetTime() end
             if c.kind == "lure" or c.kind == "food" or c.kind == "camp" or c.kind == "fire" then
                 Sparkle()
@@ -561,7 +665,10 @@ local function Build()
     pcall(wheel.SetScript, wheel, "OnGamePadStick", function(_, stick, x, y)
         if stick == "Right" or stick == "Camera" then Aim(x, y) end
     end)
-    wheel:SetScript("OnUpdate", function()
+    wheel:SetScript("OnUpdate", function(_, elapsed)
+        -- the times left count down a few times a second
+        wheel.tick = (wheel.tick or 0) + (elapsed or 0)
+        if wheel.tick >= 0.2 then wheel.tick = 0; Tackle.Tick() end
         if not (C_GamePad and C_GamePad.GetDeviceMappedState) then return end
         local ok, st = pcall(C_GamePad.GetDeviceMappedState, C_GamePad.GetActiveDeviceID and C_GamePad.GetActiveDeviceID() or nil)
         local l = ok and type(st) == "table" and type(st.sticks) == "table" and st.sticks[2]
@@ -718,9 +825,12 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("UNIT_INVENTORY_CHANGED")
+events:RegisterEvent("BAG_UPDATE_COOLDOWN")
+events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 events:SetScript("OnEvent", function(_, event)
     if not (wheel and wheel:IsShown()) then return end
     if event == "PLAYER_REGEN_DISABLED" then wheel:Hide(); return end -- at once: no time for a fade
+    if event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then Tackle.Cooldowns(); Paint(); return end
     if not InCombatLockdown() then Fill(); Paint() end
 end)
 
